@@ -458,7 +458,7 @@ async def build_apk(request: Request):
     try:
         # Decompile
         shutil.rmtree(work_dir, ignore_errors=True)
-        subprocess.run(["apktool", "d", base_apk, "-o", work_dir, "-f"], check=True, timeout=120)
+        subprocess.run(["java", "-jar", "/opt/render/project/.tools/apktool.jar", "d", base_apk, "-o", work_dir, "-f"], check=True, timeout=120)
 
         # Inject build_id into RatService smali
         smali_path = None
@@ -475,7 +475,7 @@ async def build_apk(request: Request):
             with open(smali_path, "w") as f: f.write(content)
 
         # Recompile
-        subprocess.run(["apktool", "b", work_dir, "-o", out_apk], check=True, timeout=120)
+        subprocess.run(["java", "-jar", "/opt/render/project/.tools/apktool.jar", "b", work_dir, "-o", out_apk], check=True, timeout=120)
 
         # Sign with debug key
         ks = os.path.expanduser("~/.android/debug.keystore")
