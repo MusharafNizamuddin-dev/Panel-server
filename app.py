@@ -16,7 +16,7 @@ import httpx
 app = FastAPI()
 
 SUPABASE_URL = "https://xxbjolimfdmcgokztcto.supabase.co"
-SUPABASE_KEY = "sb_secret_2kZh50h1O3zRc_DyoOCXtA_Egx3LT04"
+SUPABASE_KEY = "sb_publishable_xvgKbzyKS2B49P3EeY5MRw_FKLqZybl"
 HEADERS = {"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}", "Content-Type": "application/json"}
 
 # In-memory: build_id -> set of panel websockets
