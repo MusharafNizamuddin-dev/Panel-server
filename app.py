@@ -417,22 +417,22 @@ async def root(): return HTMLResponse(HTML)
 
 @app.post("/api/register")
 async def register(req: AuthReq):
-    if len(req.username) < 3: raise HTTPException(400, detail={"error":"Username too short"})
-    if len(req.password) < 6: raise HTTPException(400, detail={"error":"Password too short (min 6)"})
+    if len(req.username) < 3: return JSONResponse(status_code=400, content={"error":"Username too short"})
+    if len(req.password) < 6: return JSONResponse(status_code=400, content={"error":"Password too short (min 6)"})
     build_id = make_build_id()
     hashed = hash_password(req.password)
     r = await db_post("users", {"username": req.username, "password": hashed, "build_id": build_id})
     if r.status_code not in (200, 201):
-        raise HTTPException(400, detail={"error": "Username already taken"})
+        return JSONResponse(status_code=400, content={"error":"Username already taken"})
     return {"status": "ok"}
 
 @app.post("/api/login")
 async def login(req: AuthReq):
     rows = await db_get("users", f"username=eq.{req.username}&select=id,username,password,build_id")
-    if not rows: raise HTTPException(401, detail={"error": "Invalid credentials"})
+    if not rows: return JSONResponse(status_code=401, content={"error":"Invalid credentials"})
     user = rows[0]
     if user["password"] != hash_password(req.password):
-        raise HTTPException(401, detail={"error": "Invalid credentials"})
+        return JSONResponse(status_code=401, content={"error":"Invalid credentials"})
     token = make_token()
     sessions[token] = {"username": user["username"], "build_id": user["build_id"]}
     return {"token": token, "build_id": user["build_id"]}
@@ -444,13 +444,13 @@ def get_session(request: Request):
 @app.post("/api/build")
 async def build_apk(request: Request):
     session = get_session(request)
-    if not session: raise HTTPException(401, detail={"error": "Not logged in"})
+    if not session: return JSONResponse(status_code=401, content={"error":"Not logged in"})
     build_id = session["build_id"]
 
     # Base APK path — must be uploaded once to render
     base_apk = "/opt/render/project/src/base.apk"
     if not os.path.exists(base_apk):
-        raise HTTPException(500, detail={"error": "Base APK not found on server. Upload base.apk first."})
+        return JSONResponse(status_code=500, content={"error":"Base APK not found on server."})
 
     work_dir = f"/tmp/build_{build_id}"
     out_apk = f"/tmp/{build_id}.apk"
@@ -492,7 +492,7 @@ async def build_apk(request: Request):
         return FileResponse(signed_apk, media_type="application/vnd.android.package-archive",
                            filename=f"app-{build_id}.apk")
     except subprocess.CalledProcessError as e:
-        raise HTTPException(500, detail={"error": f"Build error: {str(e)}"})
+        return JSONResponse(status_code=500, content={"error": "Build error: " + str(e)})
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
         if os.path.exists(out_apk): os.remove(out_apk)
