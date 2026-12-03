@@ -4,8 +4,6 @@ import hashlib
 import secrets
 import subprocess
 import os
-os.environ["PATH"] = "/opt/render/project/.tools/jdk-17/bin:/opt/render/project/.tools:" + os.environ.get("PATH", "")
-os.environ["JAVA_HOME"] = "/opt/render/project/.tools/jdk-17"
 os.environ["PATH"] = "/opt/render/project/.tools:" + os.environ.get("PATH", "")
 import shutil
 import zipfile
@@ -474,38 +472,60 @@ def get_session(request: Request):
 
 def run_build(build_id):
     base_apk = "/opt/render/project/src/base.apk"
-    work_dir = f"/tmp/build_{build_id}"
-    out_apk = f"/tmp/{build_id}.apk"
+    out_apk = f"/tmp/{build_id}_unsigned.apk"
     signed_apk = f"/tmp/{build_id}_signed.apk"
+    ks = "/tmp/debug.keystore"
     try:
         build_jobs[build_id] = {"status": "building", "apk_path": None, "error": None}
-        shutil.rmtree(work_dir, ignore_errors=True)
-        subprocess.run(["java", "-jar", "/opt/render/project/.tools/apktool.jar", "d", base_apk, "-o", work_dir, "-f"], check=True, timeout=180)
-        smali_path = None
-        for root, dirs, files in os.walk(work_dir):
-            for f in files:
-                if "RatService" in f and f.endswith(".smali"):
-                    smali_path = os.path.join(root, f)
-                    break
-        if smali_path:
-            with open(smali_path, "r") as f: c = f.read()
-            c = c.replace("BUILD_ID_PLACEHOLDER", build_id)
-            with open(smali_path, "w") as f: f.write(c)
-        subprocess.run(["java", "-jar", "/opt/render/project/.tools/apktool.jar", "b", work_dir, "-o", out_apk], check=True, timeout=180)
-        ks = os.path.expanduser("~/.android/debug.keystore")
+
+        # Step 1: Copy base APK and inject Build ID directly using zipfile
+        # APK is just a zip — read all entries, patch the smali, rewrite
+        import zipfile as zf
+        with zf.ZipFile(base_apk, "r") as zin:
+            with zf.ZipFile(out_apk, "w", compression=zf.ZIP_DEFLATED) as zout:
+                for item in zin.infolist():
+                    data = zin.read(item.filename)
+                    # Patch any file containing the placeholder
+                    if b"BUILD_ID_PLACEHOLDER" in data:
+                        data = data.replace(b"BUILD_ID_PLACEHOLDER", build_id.encode())
+                    zout.writestr(item, data)
+
+        # Step 2: Generate debug keystore if needed
         if not os.path.exists(ks):
-            os.makedirs(os.path.dirname(ks), exist_ok=True)
-            subprocess.run(["keytool","-genkey","-v","-keystore",ks,"-storepass","android",
-                            "-alias","androiddebugkey","-keypass","android","-keyalg","RSA",
-                            "-keysize","2048","-validity","10000",
-                            "-dname","CN=Android Debug,O=Android,C=US"], check=True, timeout=60)
-        subprocess.run(["apksigner","sign","--ks",ks,"--ks-pass","pass:android",
-                        "--key-pass","pass:android","--out",signed_apk, out_apk], check=True, timeout=60)
+            subprocess.run([
+                "keytool", "-genkey", "-v",
+                "-keystore", ks,
+                "-storepass", "android",
+                "-alias", "androiddebugkey",
+                "-keypass", "android",
+                "-keyalg", "RSA",
+                "-keysize", "2048",
+                "-validity", "10000",
+                "-dname", "CN=Android Debug,O=Android,C=US"
+            ], check=True, timeout=60,
+               env={**os.environ, "JAVA_HOME": "/opt/render/project/.tools/jdk-17",
+                    "PATH": "/opt/render/project/.tools/jdk-17/bin:" + os.environ.get("PATH","")})
+
+        # Step 3: Sign with jarsigner (comes with Java, no extra tool needed)
+        java_env = {**os.environ,
+                    "JAVA_HOME": "/opt/render/project/.tools/jdk-17",
+                    "PATH": "/opt/render/project/.tools/jdk-17/bin:" + os.environ.get("PATH","")}
+
+        subprocess.run([
+            "jarsigner", "-verbose",
+            "-keystore", ks,
+            "-storepass", "android",
+            "-keypass", "android",
+            "-signedjar", signed_apk,
+            out_apk,
+            "androiddebugkey"
+        ], check=True, timeout=120, env=java_env)
+
         build_jobs[build_id] = {"status": "done", "apk_path": signed_apk, "error": None}
+
     except Exception as e:
         build_jobs[build_id] = {"status": "error", "apk_path": None, "error": str(e)}
     finally:
-        shutil.rmtree(work_dir, ignore_errors=True)
         if os.path.exists(out_apk): os.remove(out_apk)
 
 @app.post("/api/build")
@@ -526,7 +546,7 @@ async def build_apk(request: Request):
     return JSONResponse(content={"status": "started"})
 
 @app.get("/api/build/status")
-async def build_status(request: Request):
+async def build_status(request: Request, token: str = ""):
     session = get_session(request) or sessions.get(token)
     if not session: return JSONResponse(status_code=401, content={"error":"Not logged in"})
     build_id = session["build_id"]
