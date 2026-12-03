@@ -497,7 +497,7 @@ def run_build(build_id):
                     zinfo.external_attr = item.external_attr
                     zout.writestr(zinfo, buffer)
 
-        # 2. Zipalign the APK
+        # 2. Zipalign the APK (Google's tool)
         subprocess.run(["/opt/render/project/.tools/android-14/zipalign", "-v", "4", out_apk, aligned_apk], check=True, timeout=60)
 
         # 3. Generate Keystore if it doesn't exist
@@ -508,7 +508,7 @@ def run_build(build_id):
                             "-keysize","2048","-validity","10000",
                             "-dname","CN=Android Debug,O=Android,C=US"], check=True, timeout=60)
 
-        # 4. Sign with apksigner
+        # 4. Sign with apksigner (Google's tool)
         subprocess.run(["/opt/render/project/.tools/android-14/apksigner", "sign", "--ks", ks, "--ks-pass", "pass:android", "--key-pass", "pass:android", "--out", final_apk, aligned_apk], check=True, timeout=60)
 
         build_jobs[build_id] = {"status": "done", "apk_path": final_apk, "error": None}
