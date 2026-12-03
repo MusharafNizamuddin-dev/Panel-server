@@ -13,7 +13,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from pydantic import BaseModel
 import httpx
 import threading
-
+import zipfile
+import shutil
 app = FastAPI()
 
 SUPABASE_URL = "https://xxbjolimfdmcgokztcto.supabase.co"
