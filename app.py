@@ -502,7 +502,7 @@ def run_build(build_id):
                     raise Exception("Placeholder not found in ANY dex file.")
 
         # Sign the APK
-        ks = os.path.expanduser("~/.android/debug.keystore")
+        ks = "/tmp/debug.keystore"
         if not os.path.exists(ks):
             subprocess.run(["keytool","-genkey","-v","-keystore",ks,"-storepass","android",
                             "-alias","androiddebugkey","-keypass","android","-keyalg","RSA",
