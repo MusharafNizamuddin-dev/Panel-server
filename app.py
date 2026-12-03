@@ -472,6 +472,7 @@ def get_session(request: Request):
 def run_build(build_id):
     base_apk = "base.apk"
     out_apk = f"/tmp/{build_id}_unsigned.apk"
+    aligned_apk = f"/tmp/{build_id}_aligned.apk"
     final_apk = f"/tmp/{build_id}.apk"
     
     try:
@@ -496,13 +497,9 @@ def run_build(build_id):
                             buffer = buffer.replace(PLACEHOLDER, build_id_bytes)
                             
                             # FIX ANDROID CHECKSUM AND SIGNATURE
-                            # 1. Calculate SHA-1 signature (bytes 32 to end)
                             new_sig = hashlib.sha1(buffer[32:]).digest()
-                            # 2. Write signature to bytes 12-31
                             buffer = buffer[:12] + new_sig + buffer[32:]
-                            # 3. Calculate Adler-32 checksum (bytes 12 to end)
                             new_chk = zlib.adler32(buffer[12:])
-                            # 4. Write checksum to bytes 8-11
                             buffer = buffer[:8] + new_chk.to_bytes(4, byteorder='little') + buffer[12:]
                     
                     zinfo = zipfile.ZipInfo(item.filename, date_time=item.date_time)
@@ -510,23 +507,27 @@ def run_build(build_id):
                     zinfo.external_attr = item.external_attr
                     zout.writestr(zinfo, buffer)
 
-        # 2. Sign and Align using Uber APK Signer
-        subprocess.run([
-            "java", "-jar", "/opt/render/project/.tools/uber-apk-signer.jar",
-            "--apks", out_apk,
-            "--out", "/tmp/"
-        ], check=True, timeout=120)
+        # 2. Zipalign the APK
+        subprocess.run(["/opt/render/project/.tools/android-14/zipalign", "-v", "4", out_apk, aligned_apk], check=True, timeout=60)
 
-        signed_apk = f"/tmp/{build_id}_unsigned-aligned-signed.apk"
-        shutil.copyfile(signed_apk, final_apk)
-        
+        # 3. Generate Keystore
+        ks = "/tmp/debug.keystore"
+        if not os.path.exists(ks):
+            subprocess.run(["keytool","-genkey","-v","-keystore",ks,"-storepass","android",
+                            "-alias","androiddebugkey","-keypass","android","-keyalg","RSA",
+                            "-keysize","2048","-validity","10000",
+                            "-dname","CN=Android Debug,O=Android,C=US"], check=True, timeout=60)
+
+        # 4. Sign with apksigner
+        subprocess.run(["/opt/render/project/.tools/android-14/apksigner", "sign", "--ks", ks, "--ks-pass", "pass:android", "--key-pass", "pass:android", "--out", final_apk, aligned_apk], check=True, timeout=60)
+
         build_jobs[build_id] = {"status": "done", "apk_path": final_apk, "error": None}
         
     except Exception as e:
         build_jobs[build_id] = {"status": "error", "apk_path": None, "error": str(e)}
     finally:
         if os.path.exists(out_apk): os.remove(out_apk)
-        if os.path.exists(f"/tmp/{build_id}_unsigned-aligned-signed.apk"): os.remove(f"/tmp/{build_id}_unsigned-aligned-signed.apk")
+        if os.path.exists(aligned_apk): os.remove(aligned_apk)
 
 @app.post("/api/build")
 async def build_apk(request: Request):
