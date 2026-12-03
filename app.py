@@ -468,34 +468,54 @@ def get_session(request: Request):
     return sessions.get(token)
 
 def run_build(build_id):
-    # Point to the base.apk in the GitHub root (Render's default path)
-    base_apk = "/opt/render/project/src/base.apk" 
-    out_apk = f"/tmp/{build_id}.apk"
+    base_apk = "base.apk"
+    out_apk = f"/tmp/{build_id}_unsigned.apk"
+    signed_apk = f"/tmp/{build_id}.apk"
+    
     try:
         build_jobs[build_id] = {"status": "building", "apk_path": None, "error": None}
-
+        
         PLACEHOLDER = b"BUILD_ID_PLACEHOLDER"
         build_id_bytes = build_id.encode()
-
-        # Pad with underscores (safe for DEX) instead of null bytes
+        
+        # Pad with underscores if the ID is shorter than the placeholder
         if len(build_id_bytes) < len(PLACEHOLDER):
             build_id_bytes = build_id_bytes + b"_" * (len(PLACEHOLDER) - len(build_id_bytes))
 
-        with open(base_apk, "rb") as f:
-            data = f.read()
+        # 1. Open the zip, find classes.dex, and patch it
+        with zipfile.ZipFile(base_apk, 'r') as zin:
+            with zipfile.ZipFile(out_apk, 'w', compression=zipfile.ZIP_DEFLATED) as zout:
+                for item in zin.infolist():
+                    buffer = zin.read(item.filename)
+                    
+                    # Patch the string inside classes.dex
+                    if item.filename == 'classes.dex':
+                        if PLACEHOLDER not in buffer:
+                            raise Exception("Placeholder not found inside classes.dex. Did you build the APK correctly?")
+                        buffer = buffer.replace(PLACEHOLDER, build_id_bytes)
+                    
+                    # Skip the old signature files (we will re-sign it)
+                    if not item.filename.startswith('META-INF/'):
+                        zout.writestr(item, buffer)
 
-        if PLACEHOLDER not in data:
-            raise Exception("BUILD_ID_PLACEHOLDER not found in base APK. Did you build the APK with the correct RatService.java?")
+        # 2. Sign the APK using jarsigner (comes with the Java in build.sh)
+        ks = os.path.expanduser("~/.android/debug.keystore")
+        if not os.path.exists(ks):
+            subprocess.run(["keytool","-genkey","-v","-keystore",ks,"-storepass","android",
+                            "-alias","androiddebugkey","-keypass","android","-keyalg","RSA",
+                            "-keysize","2048","-validity","10000",
+                            "-dname","CN=Android Debug,O=Android,C=US"], check=True, timeout=60)
 
-        patched = data.replace(PLACEHOLDER, build_id_bytes)
-
-        with open(out_apk, "wb") as f:
-            f.write(patched)
-
-        build_jobs[build_id] = {"status": "done", "apk_path": out_apk, "error": None}
-
+        subprocess.run(["jarsigner", "-keystore", ks, "-storepass", "android", 
+                        "-keypass", "android", out_apk, "androiddebugkey"], check=True, timeout=60)
+        
+        shutil.move(out_apk, signed_apk)
+        build_jobs[build_id] = {"status": "done", "apk_path": signed_apk, "error": None}
+        
     except Exception as e:
         build_jobs[build_id] = {"status": "error", "apk_path": None, "error": str(e)}
+    finally:
+        if os.path.exists(out_apk): os.remove(out_apk)
 
 @app.post("/api/build")
 async def build_apk(request: Request):
