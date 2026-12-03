@@ -475,16 +475,26 @@ def run_build(build_id):
         build_jobs[build_id] = {"status": "building", "apk_path": None, "error": None}
 
         # Step 1: Copy base APK and inject Build ID directly using zipfile
-        # APK is just a zip — read all entries, patch the smali, rewrite
+        # APK is just a zip — preserve original compression per entry
         import zipfile as zf
+
+        # Files that must stay uncompressed in APK
+        UNCOMPRESSED = {".dex", ".so", ".png", ".jpg", ".jpeg", ".gif",
+                        ".wav", ".mp3", ".ogg", ".flac", ".arsc", ".webp"}
+
         with zf.ZipFile(base_apk, "r") as zin:
-            with zf.ZipFile(out_apk, "w", compression=zf.ZIP_DEFLATED) as zout:
+            with zf.ZipFile(out_apk, "w") as zout:
                 for item in zin.infolist():
                     data = zin.read(item.filename)
                     # Patch any file containing the placeholder
                     if b"BUILD_ID_PLACEHOLDER" in data:
                         data = data.replace(b"BUILD_ID_PLACEHOLDER", build_id.encode())
-                    zout.writestr(item, data)
+                    # Preserve original compression method
+                    ext = os.path.splitext(item.filename)[1].lower()
+                    if item.compress_type == zf.ZIP_STORED or ext in UNCOMPRESSED:
+                        zout.writestr(item.filename, data, compress_type=zf.ZIP_STORED)
+                    else:
+                        zout.writestr(item.filename, data, compress_type=zf.ZIP_DEFLATED)
 
         # Step 2: Generate debug keystore if needed
         if not os.path.exists(ks):
