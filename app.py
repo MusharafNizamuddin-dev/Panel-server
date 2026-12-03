@@ -472,30 +472,27 @@ def run_build(build_id):
     try:
         build_jobs[build_id] = {"status": "building", "apk_path": None, "error": None}
 
-        # Step 1: Copy base APK and inject Build ID directly using zipfile
-        # APK is just a zip — preserve original compression per entry
-        import zipfile as zf
+        # Binary patch — replace placeholder bytes in-place
+        # This preserves APK structure and signature completely
+        PLACEHOLDER = b"BUILD_ID_PLACEHOLDER"
+        build_id_bytes = build_id.encode()
 
-        # Files that must stay uncompressed in APK
-        UNCOMPRESSED = {".dex", ".so", ".png", ".jpg", ".jpeg", ".gif",
-                        ".wav", ".mp3", ".ogg", ".flac", ".arsc", ".webp"}
+        # Placeholder must be same length or longer for binary patch to work
+        # Pad build_id with null bytes if shorter (null bytes are ignored in strings)
+        if len(build_id_bytes) < len(PLACEHOLDER):
+            build_id_bytes = build_id_bytes + b"\x00" * (len(PLACEHOLDER) - len(build_id_bytes))
 
-        with zf.ZipFile(base_apk, "r") as zin:
-            with zf.ZipFile(out_apk, "w") as zout:
-                for item in zin.infolist():
-                    data = zin.read(item.filename)
-                    # Patch any file containing the placeholder
-                    if b"BUILD_ID_PLACEHOLDER" in data:
-                        data = data.replace(b"BUILD_ID_PLACEHOLDER", build_id.encode())
-                    # Preserve original compression method
-                    ext = os.path.splitext(item.filename)[1].lower()
-                    if item.compress_type == zf.ZIP_STORED or ext in UNCOMPRESSED:
-                        zout.writestr(item.filename, data, compress_type=zf.ZIP_STORED)
-                    else:
-                        zout.writestr(item.filename, data, compress_type=zf.ZIP_DEFLATED)
+        with open(base_apk, "rb") as f:
+            data = f.read()
 
-        # Serve the patched APK directly — signing skipped
-        # Android allows installing unsigned APKs with unknown sources enabled
+        if PLACEHOLDER not in data:
+            raise Exception("BUILD_ID_PLACEHOLDER not found in base APK. Make sure RatService has the placeholder string.")
+
+        patched = data.replace(PLACEHOLDER, build_id_bytes)
+
+        with open(out_apk, "wb") as f:
+            f.write(patched)
+
         build_jobs[build_id] = {"status": "done", "apk_path": out_apk, "error": None}
 
     except Exception as e:
