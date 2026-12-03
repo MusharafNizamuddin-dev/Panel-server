@@ -409,16 +409,10 @@ async function buildApk(){
     let d=await r.json();
     if(d.status==='done'){
       clearInterval(buildPolling);
-      status.textContent='✓ Done! Downloading...';
+      status.textContent='✓ Ready! Opening download...';
       status.style.color='var(--green)';
-      // Download the APK
-      let a=document.createElement('a');
-      a.href='/api/build/download';
-      a.download='app-'+userBuildId+'.apk';
-      // Add token as query param for download
-      a.href='/api/build/download?token='+sessionToken;
-      document.body.appendChild(a); a.click(); a.remove();
-      status.textContent='✓ APK downloaded!';
+      // Open download URL directly in browser tab — works on mobile
+      window.location.href='/api/build/download?token='+sessionToken;
       btn.disabled=false;
     } else if(d.status==='error'){
       clearInterval(buildPolling);
