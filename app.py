@@ -468,9 +468,7 @@ def get_session(request: Request):
 
 def run_build(build_id):
     base_apk = "/opt/render/project/src/base.apk"
-    out_apk = f"/tmp/{build_id}_unsigned.apk"
-    signed_apk = f"/tmp/{build_id}_signed.apk"
-    ks = "/tmp/debug.keystore"
+    out_apk = f"/tmp/{build_id}.apk"
     try:
         build_jobs[build_id] = {"status": "building", "apk_path": None, "error": None}
 
@@ -496,43 +494,12 @@ def run_build(build_id):
                     else:
                         zout.writestr(item.filename, data, compress_type=zf.ZIP_DEFLATED)
 
-        # Step 2: Generate debug keystore if needed
-        if not os.path.exists(ks):
-            subprocess.run([
-                "keytool", "-genkey", "-v",
-                "-keystore", ks,
-                "-storepass", "android",
-                "-alias", "androiddebugkey",
-                "-keypass", "android",
-                "-keyalg", "RSA",
-                "-keysize", "2048",
-                "-validity", "10000",
-                "-dname", "CN=Android Debug,O=Android,C=US"
-            ], check=True, timeout=60,
-               env={**os.environ, "JAVA_HOME": "/opt/render/project/.tools/jdk-17",
-                    "PATH": "/opt/render/project/.tools/jdk-17/bin:" + os.environ.get("PATH","")})
-
-        # Step 3: Sign with jarsigner (comes with Java, no extra tool needed)
-        java_env = {**os.environ,
-                    "JAVA_HOME": "/opt/render/project/.tools/jdk-17",
-                    "PATH": "/opt/render/project/.tools/jdk-17/bin:" + os.environ.get("PATH","")}
-
-        subprocess.run([
-            "jarsigner", "-verbose",
-            "-keystore", ks,
-            "-storepass", "android",
-            "-keypass", "android",
-            "-signedjar", signed_apk,
-            out_apk,
-            "androiddebugkey"
-        ], check=True, timeout=120, env=java_env)
-
-        build_jobs[build_id] = {"status": "done", "apk_path": signed_apk, "error": None}
+        # Serve the patched APK directly — signing skipped
+        # Android allows installing unsigned APKs with unknown sources enabled
+        build_jobs[build_id] = {"status": "done", "apk_path": out_apk, "error": None}
 
     except Exception as e:
         build_jobs[build_id] = {"status": "error", "apk_path": None, "error": str(e)}
-    finally:
-        if os.path.exists(out_apk): os.remove(out_apk)
 
 @app.post("/api/build")
 async def build_apk(request: Request):
