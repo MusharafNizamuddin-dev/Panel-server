@@ -4,6 +4,8 @@ import hashlib
 import secrets
 import subprocess
 import os
+os.environ["PATH"] = "/opt/render/project/.tools/jdk-17/bin:/opt/render/project/.tools:" + os.environ.get("PATH", "")
+os.environ["JAVA_HOME"] = "/opt/render/project/.tools/jdk-17"
 os.environ["PATH"] = "/opt/render/project/.tools:" + os.environ.get("PATH", "")
 import shutil
 import zipfile
