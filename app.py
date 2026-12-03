@@ -588,17 +588,20 @@ async def panel_ws(websocket: WebSocket, build_id: str):
 
 @app.websocket("/ws/device/{build_id}/{device_id}")
 async def device_ws(websocket: WebSocket, build_id: str, device_id: str):
+    # THIS IS THE FIX: Remove the padding underscores from the end only
+    clean_build_id = build_id.rstrip("_")
+    
     await websocket.accept()
-    active_devices[device_id] = {"ws": websocket, "build_id": build_id}
-    await broadcast_device_list(build_id)
+    active_devices[device_id] = {"ws": websocket, "build_id": clean_build_id}
+    await broadcast_device_list(clean_build_id)
     try:
         while True:
             msg = await websocket.receive_text()
-            for panel in list(active_panels.get(build_id, set())):
+            for panel in list(active_panels.get(clean_build_id, set())):
                 await panel.send_text(msg)
     except WebSocketDisconnect:
         active_devices.pop(device_id, None)
-        await broadcast_device_list(build_id)
+        await broadcast_device_list(clean_build_id)
 
 async def send_device_list(build_id, panel_ws):
     devices = [{"id": did, "online": True} for did, info in active_devices.items() if info["build_id"] == build_id]
