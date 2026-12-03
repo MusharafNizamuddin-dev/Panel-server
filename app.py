@@ -458,7 +458,9 @@ async def login(req: AuthReq):
         return JSONResponse(status_code=401, content={"error":"Invalid credentials"})
     token = make_token()
     sessions[token] = {"username": user["username"], "build_id": user["build_id"]}
-    return {"token": token, "build_id": user["build_id"]}
+    response = JSONResponse(content={"token": token, "build_id": user["build_id"]})
+    response.set_cookie("session_token", token, max_age=86400, samesite="lax")
+    return response
 
 def get_session(request: Request):
     token = request.headers.get("X-Token","")
@@ -550,7 +552,8 @@ async def build_status(request: Request, token: str = ""):
 
 @app.get("/api/build/download")
 async def build_download(request: Request, token: str = ""):
-    session = get_session(request)
+    cookie_token = request.cookies.get("session_token", "")
+    session = get_session(request) or sessions.get(token) or sessions.get(cookie_token)
     if not session: return JSONResponse(status_code=401, content={"error":"Not logged in"})
     build_id = session["build_id"]
     job = build_jobs.get(build_id)
