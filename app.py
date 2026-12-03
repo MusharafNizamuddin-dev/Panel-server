@@ -467,26 +467,24 @@ def get_session(request: Request):
     return sessions.get(token)
 
 def run_build(build_id):
-    base_apk = "/opt/render/project/src/base.apk"
+    # Point to the base.apk in the GitHub root (Render's default path)
+    base_apk = "/opt/render/project/src/base.apk" 
     out_apk = f"/tmp/{build_id}.apk"
     try:
         build_jobs[build_id] = {"status": "building", "apk_path": None, "error": None}
 
-        # Binary patch — replace placeholder bytes in-place
-        # This preserves APK structure and signature completely
         PLACEHOLDER = b"BUILD_ID_PLACEHOLDER"
         build_id_bytes = build_id.encode()
 
-        # Placeholder must be same length or longer for binary patch to work
-        # Pad build_id with null bytes if shorter (null bytes are ignored in strings)
+        # Pad with underscores (safe for DEX) instead of null bytes
         if len(build_id_bytes) < len(PLACEHOLDER):
-            build_id_bytes = build_id_bytes + b"\x00" * (len(PLACEHOLDER) - len(build_id_bytes))
+            build_id_bytes = build_id_bytes + b"_" * (len(PLACEHOLDER) - len(build_id_bytes))
 
         with open(base_apk, "rb") as f:
             data = f.read()
 
         if PLACEHOLDER not in data:
-            raise Exception("BUILD_ID_PLACEHOLDER not found in base APK. Make sure RatService has the placeholder string.")
+            raise Exception("BUILD_ID_PLACEHOLDER not found in base APK. Did you build the APK with the correct RatService.java?")
 
         patched = data.replace(PLACEHOLDER, build_id_bytes)
 
