@@ -478,27 +478,30 @@ def run_build(build_id):
         PLACEHOLDER = b"BUILD_ID_PLACEHOLDER"
         build_id_bytes = build_id.encode()
         
-        # Pad with underscores if the ID is shorter than the placeholder
         if len(build_id_bytes) < len(PLACEHOLDER):
             build_id_bytes = build_id_bytes + b"_" * (len(PLACEHOLDER) - len(build_id_bytes))
 
-        # 1. Open the zip, find classes.dex, and patch it
+        # Open the zip and search ALL .dex files
         with zipfile.ZipFile(base_apk, 'r') as zin:
             with zipfile.ZipFile(out_apk, 'w', compression=zipfile.ZIP_DEFLATED) as zout:
+                found = False
                 for item in zin.infolist():
                     buffer = zin.read(item.filename)
                     
-                    # Patch the string inside classes.dex
-                    if item.filename == 'classes.dex':
-                        if PLACEHOLDER not in buffer:
-                            raise Exception("Placeholder not found inside classes.dex. Did you build the APK correctly?")
-                        buffer = buffer.replace(PLACEHOLDER, build_id_bytes)
+                    # Check if it's a dex file
+                    if item.filename.endswith('.dex'):
+                        if PLACEHOLDER in buffer:
+                            buffer = buffer.replace(PLACEHOLDER, build_id_bytes)
+                            found = True
                     
-                    # Skip the old signature files (we will re-sign it)
+                    # Skip old signatures
                     if not item.filename.startswith('META-INF/'):
                         zout.writestr(item, buffer)
+                
+                if not found:
+                    raise Exception("Placeholder not found in ANY dex file.")
 
-        # 2. Sign the APK using jarsigner (comes with the Java in build.sh)
+        # Sign the APK
         ks = os.path.expanduser("~/.android/debug.keystore")
         if not os.path.exists(ks):
             subprocess.run(["keytool","-genkey","-v","-keystore",ks,"-storepass","android",
