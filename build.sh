@@ -12,10 +12,9 @@ if [ ! -d "jdk-17" ]; then
   rm jdk.tar.gz
 fi
 
-# 2. Download Android Build Tools (for zipalign and apksigner)
+# 2. Download Android Build Tools (Extracts directly to 'android-14')
 if [ ! -d "android-14" ]; then
   wget -q https://dl.google.com/android/repository/build-tools_r34-linux.zip -O build-tools.zip
   unzip -q build-tools.zip
   rm build-tools.zip
-  mv android-* android-14
 fi
