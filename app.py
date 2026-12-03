@@ -470,7 +470,8 @@ def get_session(request: Request):
 def run_build(build_id):
     base_apk = "base.apk"
     out_apk = f"/tmp/{build_id}_unsigned.apk"
-    signed_apk = f"/tmp/{build_id}.apk"
+    signed_apk = f"/tmp/{build_id}_unsigned-aligned-signed.apk"
+    final_apk = f"/tmp/{build_id}.apk"
     
     try:
         build_jobs[build_id] = {"status": "building", "apk_path": None, "error": None}
@@ -481,44 +482,39 @@ def run_build(build_id):
         if len(build_id_bytes) < len(PLACEHOLDER):
             build_id_bytes = build_id_bytes + b"_" * (len(PLACEHOLDER) - len(build_id_bytes))
 
-        # Open the zip and search ALL .dex files
         with zipfile.ZipFile(base_apk, 'r') as zin:
-            with zipfile.ZipFile(out_apk, 'w', compression=zipfile.ZIP_DEFLATED) as zout:
-                found = False
+            with zipfile.ZipFile(out_apk, 'w') as zout:
                 for item in zin.infolist():
-                    buffer = zin.read(item.filename)
+                    # Delete old broken signatures
+                    if item.filename.startswith('META-INF/'):
+                        continue
                     
-                    # Check if it's a dex file
+                    buffer = zin.read(item.filename)
                     if item.filename.endswith('.dex'):
                         if PLACEHOLDER in buffer:
                             buffer = buffer.replace(PLACEHOLDER, build_id_bytes)
-                            found = True
                     
-                    # Skip old signatures
-                    if not item.filename.startswith('META-INF/'):
-                        zout.writestr(item, buffer)
-                
-                if not found:
-                    raise Exception("Placeholder not found in ANY dex file.")
+                    # Preserve original compression so resources don't break
+                    zinfo = zipfile.ZipInfo(item.filename, date_time=item.date_time)
+                    zinfo.compress_type = item.compress_type
+                    zinfo.external_attr = item.external_attr
+                    zout.writestr(zinfo, buffer)
 
-        # Sign the APK
-        ks = "/tmp/debug.keystore"
-        if not os.path.exists(ks):
-            subprocess.run(["keytool","-genkey","-v","-keystore",ks,"-storepass","android",
-                            "-alias","androiddebugkey","-keypass","android","-keyalg","RSA",
-                            "-keysize","2048","-validity","10000",
-                            "-dname","CN=Android Debug,O=Android,C=US"], check=True, timeout=60)
+        # Sign and align the APK using Uber APK Signer
+        subprocess.run([
+            "java", "-jar", "/opt/render/project/.tools/uber-apk-signer.jar",
+            "--apks", out_apk,
+            "--out", "/tmp/"
+        ], check=True, timeout=120)
 
-        subprocess.run(["jarsigner", "-keystore", ks, "-storepass", "android", 
-                        "-keypass", "android", out_apk, "androiddebugkey"], check=True, timeout=60)
-        
-        shutil.move(out_apk, signed_apk)
-        build_jobs[build_id] = {"status": "done", "apk_path": signed_apk, "error": None}
+        shutil.move(signed_apk, final_apk)
+        build_jobs[build_id] = {"status": "done", "apk_path": final_apk, "error": None}
         
     except Exception as e:
         build_jobs[build_id] = {"status": "error", "apk_path": None, "error": str(e)}
     finally:
         if os.path.exists(out_apk): os.remove(out_apk)
+        if os.path.exists(signed_apk): os.remove(signed_apk)
 
 @app.post("/api/build")
 async def build_apk(request: Request):
