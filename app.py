@@ -439,7 +439,12 @@ class AuthReq(BaseModel):
     password: str
 
 @app.get("/")
-async def root(): return HTMLResponse(HTML)
+async def root():
+    panel_path = os.path.join(os.path.dirname(__file__), "panel.html")
+    if os.path.exists(panel_path):
+        with open(panel_path, "r") as f:
+            return HTMLResponse(f.read())
+    return HTMLResponse(HTML)
 
 @app.post("/api/register")
 async def register(req: AuthReq):
