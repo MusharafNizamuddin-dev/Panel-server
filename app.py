@@ -1,6 +1,4 @@
 import json
-import fastapi._logs as _fl
-_fl.get_logger = (lambda _o: lambda name, *a, **k: _o(name))(_fl.get_logger)
 import uuid
 import hashlib
 import secrets
