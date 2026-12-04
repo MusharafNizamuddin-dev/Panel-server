@@ -109,34 +109,45 @@ input::placeholder{color:var(--b2)}
 
 /* TOPBAR */
 .bar{
-  height:52px;background:var(--s1);border-bottom:1px solid var(--b1);
-  display:flex;align-items:center;padding:0 18px;gap:12px;flex-shrink:0;
+  height:48px;background:var(--s1);border-bottom:1px solid var(--b1);
+  display:flex;align-items:center;padding:0 12px;gap:8px;flex-shrink:0;
+  min-width:0;overflow:hidden;
 }
-.bar-brand{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--white);letter-spacing:-0.2px}
+.bar-brand{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--white);letter-spacing:-0.2px;white-space:nowrap;flex-shrink:0}
 .bar-brand em{color:var(--cyan);font-style:normal}
 .bar-shield{
-  width:30px;height:30px;background:var(--cyan-dim);
+  width:28px;height:28px;background:var(--cyan-dim);
   border:1px solid rgba(34,211,238,0.15);border-radius:7px;
   display:flex;align-items:center;justify-content:center;flex-shrink:0;
 }
-.spacer{flex:1}
+.spacer{flex:1;min-width:4px}
 .chip{
   font-family:var(--mono);font-size:10px;color:var(--txt);
   background:var(--s2);border:1px solid var(--b1);
-  border-radius:20px;padding:4px 11px;
+  border-radius:20px;padding:4px 10px;white-space:nowrap;flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:160px;
 }
 .chip strong{color:var(--cyan);font-weight:500}
-.live-chip{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:10px;color:var(--txt);background:var(--s2);border:1px solid var(--b1);border-radius:20px;padding:4px 11px}
-.pulse{width:5px;height:5px;border-radius:50%;background:var(--emerald);box-shadow:0 0 5px var(--emerald);animation:pk 2.2s ease infinite}
+.chip-label{display:inline}
+.live-chip{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;color:var(--txt);background:var(--s2);border:1px solid var(--b1);border-radius:20px;padding:4px 10px;white-space:nowrap;flex-shrink:0}
+.pulse{width:5px;height:5px;border-radius:50%;background:var(--emerald);box-shadow:0 0 5px var(--emerald);animation:pk 2.2s ease infinite;flex-shrink:0}
 @keyframes pk{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.4;transform:scale(0.8)}}
 .btn-logout{
-  display:flex;align-items:center;gap:5px;
+  display:flex;align-items:center;gap:5px;flex-shrink:0;
   background:transparent;border:1px solid var(--b1);
-  color:var(--txt);border-radius:var(--r);padding:5px 11px;
+  color:var(--txt);border-radius:var(--r);padding:5px 10px;
   font-size:12px;font-family:var(--sans);cursor:pointer;
-  transition:color 0.15s, border-color 0.15s, background 0.15s;
+  transition:color 0.15s, border-color 0.15s, background 0.15s;white-space:nowrap;
 }
 .btn-logout:hover{color:var(--rose);border-color:rgba(244,63,94,0.4);background:var(--rose-dim)}
+.logout-text{display:inline}
+@media(max-width:480px){
+  .bar{padding:0 10px;gap:6px}
+  .bar-brand{font-size:13px;gap:6px}
+  .chip-label{display:none}
+  .chip{padding:4px 9px}
+  .logout-text{display:none}
+  .btn-logout{padding:5px 8px}
+}
 
 /* LAYOUT */
 .layout{display:grid;grid-template-columns:264px 1fr;flex:1;overflow:hidden;min-height:0}
@@ -291,11 +302,11 @@ input::placeholder{color:var(--b2)}
     </div>
     <div class="bar-brand">MushX<em>Panel</em></div>
     <div class="spacer"></div>
-    <div class="chip">build <strong id="topbar-build-id">—</strong></div>
+    <div class="chip"><span class="chip-label">build </span><strong id="topbar-build-id">—</strong></div>
     <div class="live-chip"><span class="pulse"></span><span id="node-count">0 nodes</span></div>
     <button class="btn-logout" onclick="doLogout()">
       <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M5 2H2v10h3M9 10l3-3-3-3M12 7H5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      Logout
+      <span class="logout-text">Logout</span>
     </button>
   </div>
 
