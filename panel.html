@@ -180,7 +180,7 @@ input::placeholder{color:var(--b2)}
 
 /* Device cards */
 .dev-list{flex:1;overflow-y:auto;min-height:0}
-.dev-card{
+.dev-card{width:100%;box-sizing:border-box;
   background:var(--s2);border:1px solid var(--b1);
   border-radius:8px;padding:12px;margin-bottom:8px;
   transition:border-color 0.18s;
@@ -192,7 +192,7 @@ input::placeholder{color:var(--b2)}
 .dev-id{font-family:var(--mono);font-size:11px;color:var(--white);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .badge-on{font-size:9px;padding:2px 7px;border-radius:10px;font-weight:600;letter-spacing:0.4px;background:var(--emerald-dim);color:var(--emerald);border:1px solid rgba(16,185,129,0.2)}
 .badge-off{font-size:9px;padding:2px 7px;border-radius:10px;font-weight:600;letter-spacing:0.4px;background:var(--rose-dim);color:var(--rose);border:1px solid rgba(244,63,94,0.2)}
-.cmd-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
+.cmd-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;width:100%}
 .cmd{
   background:var(--s3);border:1px solid var(--b1);border-radius:5px;
   padding:7px 4px;font-size:10px;font-family:var(--sans);font-weight:500;
