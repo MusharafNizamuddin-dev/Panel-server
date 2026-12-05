@@ -449,20 +449,19 @@ function galleryNav(dir){
     ws.send(JSON.stringify({type:'command',target:currentDevice,action:'get_gallery',index:galleryIndex+dir}));
 }
 
-function showLocation(data){
-  showTerminal(data);
-  // If it has coords, make it a clickable maps link
-  let box=document.getElementById('output-box');
-  let match=data.match(/([\-]?\d+\.\d+)[,\s]+([\-]?\d+\.\d+)/);
-  if(match){
-    let lat=match[1],lng=match[2];
-    let link=document.createElement('a');
-    link.href='https://maps.google.com/?q='+lat+','+lng;
-    link.target='_blank';
-    link.textContent='\n\n📍 Open in Google Maps';
-    link.style.cssText='color:var(--cyan);display:block;margin-top:8px;font-size:12px';
-    box.appendChild(link);
-  }
+function showLocation(msg){
+  let lat = msg.latitude;
+  let lng = msg.longitude;
+  let acc = msg.accuracy;
+  let text = 'Location received\nLat: ' + lat + '\nLng: ' + lng + '\nAccuracy: ' + acc + 'm';
+  showTerminal(text);
+  let box = document.getElementById('out');
+  let link = document.createElement('a');
+  link.href = 'https://maps.google.com/?q=' + lat + ',' + lng;
+  link.target = '_blank';
+  link.textContent = 'Open in Google Maps →';
+  link.style.cssText = 'color:var(--cyan);display:block;margin-top:10px;font-size:13px';
+  box.appendChild(link);
 }
 
 function renderDevices(devices){
